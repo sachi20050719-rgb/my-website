@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>テープ図ソフト</title>
+<style>
+:root{--bg:#fff;--ink:#222;--bd:#cfd4dc;--btn:#f3f5f8;--ac:#1f4fd8;--edge:#222;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1c1e22;--ink:#f0f0f0;--bd:#454a52;--btn:#2b2e34;--edge:#ddd}}
+:root[data-theme=dark]{--bg:#1c1e22;--ink:#f0f0f0;--bd:#454a52;--btn:#2b2e34;--edge:#ddd}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{font-family:-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+#bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-bottom:2px solid var(--bd);align-items:center}
+.g{display:flex;gap:6px;padding-right:10px;border-right:2px solid var(--bd)}.g:last-child{border:0}
+.b{min-width:70px;height:62px;border:2px solid var(--bd);border-radius:12px;background:var(--btn);color:var(--ink);font:inherit;font-size:14px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 8px;touch-action:manipulation}
+.b i{font-style:normal;font-size:24px;line-height:1}
+.b.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.b:disabled{opacity:.35}
+#st{flex:1;position:relative;touch-action:none;overflow:hidden}
+.p{position:absolute;border-radius:3px;touch-action:none;box-shadow:inset 0 0 0 3px var(--edge)}
+.p.o{background:rgba(255,154,31,.8)}.p.w{background:rgba(255,255,255,.8)}
+.p.sel{box-shadow:inset 0 0 0 3px var(--edge),0 0 0 6px #2ea84f}
+.dl{position:absolute;top:0;bottom:0;width:0;margin-left:-1.5px;border-left:3px dashed #222;pointer-events:none}
+.lb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#222;pointer-events:none}
+.m{position:absolute;top:-14px;bottom:-14px;width:30px;margin-left:-15px;pointer-events:none}
+.m::after{content:"";position:absolute;left:13px;width:4px;top:0;bottom:0;background:var(--ac);border-radius:2px}
+.m span{position:absolute;left:50%;top:-28px;transform:translateX(-50%);background:var(--ac);color:#fff;font-size:15px;font-weight:700;padding:1px 7px;border-radius:9px;white-space:nowrap}
+.t-cut .m,.t-erase .m{pointer-events:auto;cursor:pointer}
+.gd{position:absolute;top:-10px;bottom:-10px;width:0;margin-left:-1.5px;border-left:3px dashed #c62828;pointer-events:none}
+.gd span{position:absolute;top:100%;left:-18px;width:36px;text-align:center;color:#c62828;font-weight:800;font-size:15px}
+#home{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;z-index:9}
+#home h1{font-size:40px;margin:0}
+.hb{display:flex;gap:28px}
+.hb button{width:min(40vw,420px);height:230px;border:3px solid var(--ac);border-radius:24px;background:var(--btn);color:var(--ink);font:inherit;font-size:26px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;touch-action:manipulation}
+.hb b{font-size:min(64px,6vw);white-space:nowrap;color:var(--ac)}
+#msg{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:12px 20px;border-radius:12px;font-size:18px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+</style></head><body>
+<div id="bar"></div><div id="st"></div><div id="msg"></div>
+<div id="home"><h1>テープ図ソフト</h1><div class="hb">
+<button data-m="A"><b>たしかめよう</b><span>1mの 何分の1か 考える</span></button>
+<button data-m="B"><b>テープ図</b><span>きって・ふやして・ならべて 考える</span></button></div></div>
+<script>
+const $=s=>document.querySelector(s),st=$('#st'),bar=$('#bar'),home=$('#home');
+const T=64,PAD=40,r1=x=>Math.round(x*10)/10,f=x=>String(r1(x));
+let mode=null,tool='line',one=false,sel=null,sc=8,W=0,H=0,g=null,mt;
+// 長さはすべてcmの実数で管理（x:cm, y:px）
+const mk=m=>{const w=(i,d)=>({id:i,len:100,x:0,y:12+(i-1)*84,c:'w',n:'1m',k:[],d});
+ return m=='A'?{id:7,pieces:[{id:1,len:125,x:0,y:12,c:'o',n:'1m□cm',k:[]},w(2,[]),w(3,[50]),w(4,[100/3,200/3]),w(5,[25,50,75]),w(6,[20,40,60,80])]}
+ :{id:3,pieces:[{id:1,len:125,x:0,y:60,c:'o',n:'1m□cm',k:[]},{id:2,len:100,x:0,y:240,c:'w',n:'1m',k:[]}]}};
+const D={A:{s:mk('A'),u:[],r:[]},B:{s:mk('B'),u:[],r:[]}};
+const cur=()=>D[mode],find=id=>cur().s.pieces.find(p=>p.id==id);
+const save=()=>{const c=cur();c.u.push(JSON.stringify(c.s));c.r=[];if(c.u.length>200)c.u.shift()};
+const Y=p=>p.y;
+function cl(p){const mx=(W-8-p.len*sc-PAD)/sc,mn=(8-PAD)/sc;p.x=Math.min(mx,Math.max(mn,p.x));p.y=Math.min(H-T-12,Math.max(12,p.y))}
+function msg(t){const m=$('#msg');m.textContent=t;m.style.opacity=1;clearTimeout(mt);mt=setTimeout(()=>m.style.opacity=0,2400)}
+const guide=p=>one&&p.len>100?`<div class="gd" style="left:${100*sc}px"><span>1m</span></div>`:'';
+function render(){
+ if(!mode)return;W=st.clientWidth;H=st.clientHeight;sc=(W-2*PAD)/125;
+ const P=cur().s.pieces;P.forEach(cl);
+ st.className='t-'+tool;
+ st.innerHTML=P.map(p=>`<div class="p ${p.c}${p.id==sel?' sel':''}" data-i="${p.id}" style="left:${PAD+p.x*sc}px;top:${Y(p)}px;width:${p.len*sc}px;height:${T}px">${(p.d||[]).map(v=>`<div class="dl" style="left:${v*sc}px"></div>`).join('')}${p.k.map((k,i)=>`<div class="m" data-k="${i}" style="left:${k*sc}px"></div>`).join('')}${guide(p)}<div class="lb">${p.n||''}</div></div>`).join('');
+ drawBar()}
+function drawBar(){const c=cur(),B=1,b=(a,i,t,on,off)=>`<button class="b${on?' on':''}" data-a="${a}"${off?' disabled':''}><i>${i}</i>${t}</button>`;
+ bar.innerHTML=`<div class="g">${B?b('move','✋','うごかす',tool=='move'):''}${b('line','✏️','せんをひく',tool=='line')}${B?b('cut','✂️','きる',tool=='cut'):''}${b('erase','🧽','せんをけす',tool=='erase')}</div>`
+ +(B?`<div class="g">${b('dup','📋','ふやす',0,!sel)}${b('del','🗑️','すてる',0,!sel)}</div>`:'')
+ +`<div class="g">${b('one','📍','1mをめやす',one)}</div><div class="g">${b('undo','↩️','もどす',0,!c.u.length)}${b('redo','↪️','やりなおす',0,!c.r.length)}${b('reset','🔄','さいしょから')}${b('home','🏠','ホーム')}</div>`}
+bar.onclick=e=>{const b=e.target.closest('button');if(b)act(b.dataset.a)};
+function act(a){const c=cur();
+ if(['move','line','cut','erase'].includes(a))tool=a;
+ else if(a=='one')one=!one;
+ else if(a=='undo'&&c.u.length){c.r.push(JSON.stringify(c.s));c.s=JSON.parse(c.u.pop());sel=null}
+ else if(a=='redo'&&c.r.length){c.u.push(JSON.stringify(c.s));c.s=JSON.parse(c.r.pop());sel=null}
+ else if(a=='reset'){save();c.s=mk(mode);sel=null}
+ else if(a=='dup'&&sel){save();const p=find(sel),n=JSON.parse(JSON.stringify(p));n.id=c.s.id++;n.x+=3;n.y+=18;c.s.pieces.push(n);sel=n.id;tool='move'}
+ else if(a=='del'&&sel){save();c.s.pieces=c.s.pieces.filter(p=>p.id!=sel);sel=null}
+ else if(a=='home'){home.style.display='flex';return}
+ render()}
+home.onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;tool='line';sel=null;home.style.display='none';render()};
+function cut(p,m){const c=cur();save();
+ const R={...p,id:c.s.id++,len:r1(p.len-m),k:p.k.filter(k=>k>m).map(k=>r1(k-m)),n:null,d:(p.d||[]).filter(v=>v>m+1e-9).map(v=>v-m),x:p.x+m,y:p.y+T+26};
+ p.len=r1(m);p.k=p.k.filter(k=>k<m);p.n=null;p.d=(p.d||[]).filter(v=>v<m-1e-9);if(m===100){p.n='1m';R.n='□cm'}c.s.pieces.push(R);tool='move';sel=null}
+function snap(p,x,y){const th=10/sc,tv=T*.6;let bd=th,bx=x,by=y;
+ for(const q of cur().s.pieces){if(q==p)continue;
+  for(const[cx,j]of[[q.x+q.len,1],[q.x-p.len,1],[q.x,0],[q.x+q.len-p.len,0],...(q.d||[]).flatMap(v=>[[q.x+v,0],[q.x+v-p.len,0]])]){const d=Math.abs(x-cx)-(j?2/sc:0);if(d<bd){bd=d;bx=cx;by=Math.abs(y-q.y)<(j?tv:T*.3)?q.y:y}}}
+ if(by===y)for(const q of cur().s.pieces)if(q!=p&&Math.abs(y-q.y)<8){by=q.y;break}return[bx,by]}
+const pt=e=>{const r=st.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const pos=(p,X)=>{let k=r1((X-PAD)/sc-p.x);if(p.len>100&&Math.abs(k-100)<=1)k=100;return Math.min(p.len,Math.max(0,k))};
+st.addEventListener('pointerdown',e=>{
+ if(!mode||g)return;const[X,Yy]=pt(e),el=e.target.closest('.p'),c=cur();
+ if(!el){if(tool=='move'&&sel){sel=null;render()}return}
+ const p=find(el.dataset.i),m=e.target.closest('.m');st.setPointerCapture(e.pointerId);
+ if(m){const i=+m.dataset.k;if(tool=='erase'){save();p.k.splice(i,1)}else if(tool=='cut')cut(p,p.k[i]);render();return}
+ if(tool=='line'){save();p.k.push(pos(p,X));sel=p.id;g={t:'l',p,i:p.k.length-1};render()}
+ else if(tool=='move'){const s0=JSON.stringify(c.s);sel=p.id;c.s.pieces.push(c.s.pieces.splice(c.s.pieces.indexOf(p),1)[0]);g={t:'d',p,s0,ox:X-PAD-p.x*sc,oy:Yy-p.y,cx:e.clientX,cy:e.clientY,mv:0};render()}
+ else if(tool=='cut'){p.k.push(pos(p,X));g={t:'x',p,i:p.k.length-1};render()}});
+st.addEventListener('pointermove',e=>{if(!g)return;const[X,Yy]=pt(e),p=g.p;
+ if(g.t=='l'||g.t=='x'){p.k[g.i]=pos(p,X);render()}
+ else{if(!g.mv){if(Math.hypot(e.clientX-g.cx,e.clientY-g.cy)<5)return;g.mv=1;const c=cur();c.u.push(g.s0);c.r=[]}
+  const[x,y]=snap(p,(X-g.ox-PAD)/sc,Yy-g.oy);p.x=x;p.y=y;cl(p);
+  const el=st.querySelector(`[data-i="${p.id}"]`);if(el){el.style.left=PAD+p.x*sc+'px';el.style.top=p.y+'px'}}});
+const end=e=>{if(!g)return;if(g.t=='x'){const p=g.p,k=p.k.splice(g.i,1)[0];g=null;if(e.type=='pointerup'&&k>.05&&k<p.len-.05)cut(p,k);render();return}if(g.t=='l'){const p=g.p,k=p.k[g.i];if(k<=.05||k>=p.len-.05)p.k.splice(g.i,1);p.k=[...new Set(p.k)].sort((a,b)=>a-b)}g=null;render()};
+['pointerup','pointercancel'].forEach(n=>st.addEventListener(n,end));
+addEventListener('resize',render);
+</script></body></html>
